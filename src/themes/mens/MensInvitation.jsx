@@ -121,13 +121,6 @@ export default function MensInvitation({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
         >
-          {/* Decorative Corner Gold Filigree */}
-          <span className="lx-corner lx-c-tl" aria-hidden="true" />
-          <span className="lx-corner lx-c-tr" aria-hidden="true" />
-          <span className="lx-corner lx-c-bl" aria-hidden="true" />
-          <span className="lx-corner lx-c-br" aria-hidden="true" />
-
-          {/* Background Giant Staggered Foil Age Watermark */}
           <div className="lx-hero-watermark" aria-hidden="true">
             <span className="lx-wm-top">{firstDigit}</span>
             <span className="lx-wm-bot">{restDigits}</span>
@@ -352,7 +345,7 @@ export default function MensInvitation({
       {/* Footer */}
       <footer className="lx-footer">
         <p className="lx-footer-brand">{eventData.celebrantName} · {eventData.milestone}</p>
-        <p className="lx-footer-sub">Crafted with elegance · KandD Moments</p>
+        <p className="lx-footer-sub">Crafted with elegance · K&amp;D Moments</p>
       </footer>
 
       {/* Floating Happy Birthday Song Music Player */}

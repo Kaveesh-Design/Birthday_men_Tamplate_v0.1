@@ -8,8 +8,7 @@ import './themes/mens/mensTheme.css'
 
 /**
  * Reusable Birthday Invitation entry point.
- * Keeps the Men's Midnight & Gold 3D theme cleanly isolated inside `src/themes/mens/`
- * so additional themes (e.g., an existing women's theme) can be selected independently.
+ * Keeps the Men's White & Royal Sapphire 3D theme cleanly isolated inside `src/themes/mens/`.
  */
 export default function App() {
   const [view, setView] = useState('celebration') // 'celebration' | 'invitation'
@@ -48,8 +47,8 @@ export default function App() {
           key={`celebration-${celebrationKey}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.03 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, scale: 1.02 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         >
           <CelebrationIntro
             eventData={EVENT_DATA}
@@ -61,10 +60,10 @@ export default function App() {
       ) : (
         <motion.main
           key="invitation-view"
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         >
           <MensInvitation
             eventData={EVENT_DATA}

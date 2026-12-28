@@ -1,9 +1,68 @@
 /**
- * Web Audio API celebration sound engine.
- * Synthesizes soft ambient music, balloon pops, firework launches/explosions,
- * and a warm birthday reveal chime with zero external audio file dependencies.
- * Respects browser autoplay restrictions: AudioContext only starts on user gesture.
+ * Web Audio API Celebration Sound Engine with a synthesized
+ * "Happy Birthday to You" melody (warm electric piano + soft accompaniment pad),
+ * balloon pops, firework launches/explosions, and reveal chime.
+ * Zero external audio file dependencies; respects browser autoplay restrictions.
  */
+
+const NOTE_FREQ = {
+  C3: 130.81,
+  D3: 146.83,
+  E3: 164.81,
+  F3: 174.61,
+  G3: 196.0,
+  A3: 220.0,
+  B3: 246.94,
+  C4: 261.63,
+  D4: 293.66,
+  E4: 329.63,
+  F4: 349.23,
+  G4: 392.0,
+  A4: 440.0,
+  B4: 493.88,
+  C5: 523.25,
+  D5: 587.33,
+  E5: 659.25,
+  F5: 698.46,
+  G5: 783.99,
+}
+
+// Complete "Happy Birthday to You" melody in C major (note, beats, optional chord bass)
+const HAPPY_BIRTHDAY_SEQUENCE = [
+  // "Hap-py birth-day to you"
+  { note: 'G4', beats: 0.72, bass: null },
+  { note: 'G4', beats: 0.28, bass: null },
+  { note: 'A4', beats: 1.0, chord: ['C3', 'E3', 'G3'] },
+  { note: 'G4', beats: 1.0, chord: null },
+  { note: 'C5', beats: 1.0, chord: ['C3', 'E3', 'G3'] },
+  { note: 'B4', beats: 2.0, chord: ['G3', 'B3', 'D4'] },
+
+  // "Hap-py birth-day to you"
+  { note: 'G4', beats: 0.72, chord: null },
+  { note: 'G4', beats: 0.28, chord: null },
+  { note: 'A4', beats: 1.0, chord: ['G3', 'B3', 'D4'] },
+  { note: 'G4', beats: 1.0, chord: null },
+  { note: 'D5', beats: 1.0, chord: ['G3', 'B3', 'D4'] },
+  { note: 'C5', beats: 2.0, chord: ['C3', 'E3', 'G3'] },
+
+  // "Hap-py birth-day dear friend"
+  { note: 'G4', beats: 0.72, chord: null },
+  { note: 'G4', beats: 0.28, chord: null },
+  { note: 'G5', beats: 1.0, chord: ['C3', 'E3', 'G3'] },
+  { note: 'E5', beats: 1.0, chord: null },
+  { note: 'C5', beats: 1.0, chord: ['F3', 'A3', 'C4'] },
+  { note: 'B4', beats: 1.0, chord: null },
+  { note: 'A4', beats: 1.75, chord: ['F3', 'A3', 'C4'] },
+
+  // "Hap-py birth-day to you"
+  { note: 'F5', beats: 0.72, chord: null },
+  { note: 'F5', beats: 0.28, chord: null },
+  { note: 'E5', beats: 1.0, chord: ['C3', 'E3', 'G3'] },
+  { note: 'C5', beats: 1.0, chord: null },
+  { note: 'D5', beats: 1.0, chord: ['G3', 'B3', 'D4'] },
+  { note: 'C5', beats: 2.8, chord: ['C3', 'E3', 'G3', 'C4'] },
+]
+
 class CelebrationSoundEngine {
   constructor() {
     this.ctx = null
@@ -12,9 +71,10 @@ class CelebrationSoundEngine {
     this.sfxGain = null
     this.isEnabled = false
     this.isMusicPlaying = false
-    this.musicTimer = null
-    this.chordIndex = 0
+    this.loopTimer = null
+    this.noteTimers = []
     this.noiseBuffer = null
+    this.userVolume = 0.75
   }
 
   ensureContext() {
@@ -24,18 +84,17 @@ class CelebrationSoundEngine {
       if (!AudioCtx) return null
       this.ctx = new AudioCtx()
       this.masterGain = this.ctx.createGain()
-      this.masterGain.gain.value = 0.72
+      this.masterGain.gain.value = 0.85
       this.masterGain.connect(this.ctx.destination)
 
       this.musicGain = this.ctx.createGain()
-      this.musicGain.gain.value = 0.28
+      this.musicGain.gain.value = this.userVolume * 0.55
       this.musicGain.connect(this.masterGain)
 
       this.sfxGain = this.ctx.createGain()
-      this.sfxGain.gain.value = 0.85
+      this.sfxGain.gain.value = 0.82
       this.sfxGain.connect(this.masterGain)
 
-      // Pre-generate white noise buffer for firework booms and balloon pops
       const bufferSize = this.ctx.sampleRate * 2
       this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
       const data = this.noiseBuffer.getChannelData(0)
@@ -52,21 +111,132 @@ class CelebrationSoundEngine {
   setEnabled(enabled) {
     this.isEnabled = enabled
     if (enabled) {
-      this.ensureContext()
-      if (this.masterGain && this.ctx) {
-        this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime)
-        this.masterGain.gain.setTargetAtTime(0.72, this.ctx.currentTime, 0.08)
+      const ctx = this.ensureContext()
+      if (this.masterGain && ctx) {
+        this.masterGain.gain.cancelScheduledValues(ctx.currentTime)
+        this.masterGain.gain.setTargetAtTime(0.85, ctx.currentTime, 0.06)
       }
     } else if (this.masterGain && this.ctx) {
       this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime)
-      this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.06)
+      this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.05)
+      this.stopBackgroundMusic()
     }
   }
 
   setMusicVolume(volume) {
+    this.userVolume = Math.max(0, Math.min(1, volume))
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(Math.max(0, Math.min(1, volume)) * 0.45, this.ctx.currentTime, 0.08)
+      this.musicGain.gain.setTargetAtTime(this.userVolume * 0.55, this.ctx.currentTime, 0.06)
     }
+  }
+
+  playPianoTone(freq, startTime, durationSec, peakGain = 0.22) {
+    const ctx = this.ctx
+    if (!ctx || !this.musicGain) return
+
+    // Warm electric piano blend (fundamental sine + soft 2nd harmonic triangle)
+    const osc1 = ctx.createOscillator()
+    osc1.type = 'triangle'
+    osc1.frequency.setValueAtTime(freq, startTime)
+
+    const osc2 = ctx.createOscillator()
+    osc2.type = 'sine'
+    osc2.frequency.setValueAtTime(freq * 2, startTime)
+
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(2200, startTime)
+    filter.frequency.exponentialRampToValueAtTime(750, startTime + durationSec)
+
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.001, startTime)
+    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.025)
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.45, startTime + durationSec * 0.4)
+    env.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec + 0.16)
+
+    const harmonicGain = ctx.createGain()
+    harmonicGain.gain.value = 0.26
+
+    osc1.connect(filter)
+    osc2.connect(harmonicGain)
+    harmonicGain.connect(filter)
+    filter.connect(env)
+    env.connect(this.musicGain)
+
+    osc1.start(startTime)
+    osc2.start(startTime)
+    osc1.stop(startTime + durationSec + 0.2)
+    osc2.stop(startTime + durationSec + 0.2)
+  }
+
+  playPadChord(notes, startTime, durationSec) {
+    const ctx = this.ctx
+    if (!ctx || !this.musicGain) return
+
+    notes.forEach((n) => {
+      const freq = NOTE_FREQ[n]
+      if (!freq) return
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, startTime)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.001, startTime)
+      gain.gain.linearRampToValueAtTime(0.065, startTime + 0.18)
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec + 0.35)
+
+      osc.connect(gain)
+      gain.connect(this.musicGain)
+      osc.start(startTime)
+      osc.stop(startTime + durationSec + 0.4)
+    })
+  }
+
+  playHappyBirthdayOnce() {
+    const ctx = this.ensureContext()
+    if (!ctx || !this.isMusicPlaying) return
+
+    const beatSec = 0.46 // Warm cheerful ~130 BPM 3/4 waltz feel
+    let offset = 0.08
+    const startBase = ctx.currentTime
+
+    HAPPY_BIRTHDAY_SEQUENCE.forEach((step) => {
+      const dur = step.beats * beatSec
+      const freq = NOTE_FREQ[step.note]
+      if (freq) {
+        this.playPianoTone(freq, startBase + offset, dur, 0.25)
+      }
+      if (step.chord) {
+        this.playPadChord(step.chord, startBase + offset, dur * 2.1)
+      }
+      offset += dur
+    })
+
+    // Loop smoothly after a brief breath
+    const totalMs = Math.ceil((offset + 1.25) * 1000)
+    this.loopTimer = window.setTimeout(() => {
+      if (this.isMusicPlaying && this.isEnabled) {
+        this.playHappyBirthdayOnce()
+      }
+    }, totalMs)
+  }
+
+  startBackgroundMusic() {
+    if (this.isMusicPlaying) return
+    const ctx = this.ensureContext()
+    if (!ctx) return
+    this.isMusicPlaying = true
+    this.playHappyBirthdayOnce()
+  }
+
+  stopBackgroundMusic() {
+    this.isMusicPlaying = false
+    if (this.loopTimer) {
+      window.clearTimeout(this.loopTimer)
+      this.loopTimer = null
+    }
+    this.noteTimers.forEach((id) => window.clearTimeout(id))
+    this.noteTimers = []
   }
 
   playBalloonPop(pitchScale = 1) {
@@ -75,38 +245,35 @@ class CelebrationSoundEngine {
     if (!ctx || !this.noiseBuffer) return
 
     const now = ctx.currentTime
-
-    // Crisp transient noise burst
     const noise = ctx.createBufferSource()
     noise.buffer = this.noiseBuffer
     const filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
-    filter.frequency.setValueAtTime(1100 * pitchScale, now)
-    filter.frequency.exponentialRampToValueAtTime(220 * pitchScale, now + 0.09)
-    filter.Q.value = 1.6
+    filter.frequency.setValueAtTime(1200 * pitchScale, now)
+    filter.frequency.exponentialRampToValueAtTime(240 * pitchScale, now + 0.09)
+    filter.Q.value = 1.4
 
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0.32, now)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1)
 
     noise.connect(filter)
     filter.connect(gain)
     gain.connect(this.sfxGain)
     noise.start(now)
-    noise.stop(now + 0.13)
+    noise.stop(now + 0.12)
 
-    // Soft resonant thump
     const osc = ctx.createOscillator()
     osc.type = 'sine'
-    osc.frequency.setValueAtTime(210 * pitchScale, now)
-    osc.frequency.exponentialRampToValueAtTime(55, now + 0.09)
+    osc.frequency.setValueAtTime(220 * pitchScale, now)
+    osc.frequency.exponentialRampToValueAtTime(60, now + 0.08)
     const oscGain = ctx.createGain()
     oscGain.gain.setValueAtTime(0.24, now)
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1)
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09)
     osc.connect(oscGain)
     oscGain.connect(this.sfxGain)
     osc.start(now)
-    osc.stop(now + 0.11)
+    osc.stop(now + 0.1)
   }
 
   playWhooshLaunch() {
@@ -120,20 +287,20 @@ class CelebrationSoundEngine {
 
     const filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
-    filter.frequency.setValueAtTime(240, now)
-    filter.frequency.exponentialRampToValueAtTime(1500, now + 0.45)
-    filter.Q.value = 2.4
+    filter.frequency.setValueAtTime(280, now)
+    filter.frequency.exponentialRampToValueAtTime(1600, now + 0.4)
+    filter.Q.value = 2.2
 
     const gain = ctx.createGain()
     gain.gain.setValueAtTime(0.001, now)
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.12)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55)
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.1)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48)
 
     noise.connect(filter)
     filter.connect(gain)
     gain.connect(this.sfxGain)
     noise.start(now)
-    noise.stop(now + 0.58)
+    noise.stop(now + 0.5)
   }
 
   playFireworkExplosion(intensity = 1) {
@@ -142,45 +309,24 @@ class CelebrationSoundEngine {
     if (!ctx || !this.noiseBuffer) return
 
     const now = ctx.currentTime
-
-    // Low boom
     const noise = ctx.createBufferSource()
     noise.buffer = this.noiseBuffer
 
     const lowpass = ctx.createBiquadFilter()
     lowpass.type = 'lowpass'
-    lowpass.frequency.setValueAtTime(950 * intensity, now)
-    lowpass.frequency.exponentialRampToValueAtTime(95, now + 0.9)
+    lowpass.frequency.setValueAtTime(920 * intensity, now)
+    lowpass.frequency.exponentialRampToValueAtTime(110, now + 0.78)
 
     const boomGain = ctx.createGain()
     boomGain.gain.setValueAtTime(0.001, now)
-    boomGain.gain.linearRampToValueAtTime(0.28 * intensity, now + 0.018)
-    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05)
+    boomGain.gain.linearRampToValueAtTime(0.2 * intensity, now + 0.016)
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85)
 
     noise.connect(lowpass)
     lowpass.connect(boomGain)
     boomGain.connect(this.sfxGain)
     noise.start(now)
-    noise.stop(now + 1.1)
-
-    // Subtle sparkle crackles
-    for (let i = 0; i < 3; i++) {
-      const delay = 0.08 + Math.random() * 0.35
-      const crackle = ctx.createBufferSource()
-      crackle.buffer = this.noiseBuffer
-      const hp = ctx.createBiquadFilter()
-      hp.type = 'highpass'
-      hp.frequency.value = 3400 + Math.random() * 2000
-      const cg = ctx.createGain()
-      cg.gain.setValueAtTime(0.001, now + delay)
-      cg.gain.linearRampToValueAtTime(0.07 * intensity, now + delay + 0.01)
-      cg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.08)
-      crackle.connect(hp)
-      hp.connect(cg)
-      cg.connect(this.sfxGain)
-      crackle.start(now + delay)
-      crackle.stop(now + delay + 0.09)
-    }
+    noise.stop(now + 0.9)
   }
 
   playRevealChime() {
@@ -189,93 +335,23 @@ class CelebrationSoundEngine {
     if (!ctx) return
 
     const now = ctx.currentTime
-    // Warm majestic major-9th arpeggiated chime
-    const notes = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99]
+    const notes = [523.25, 659.25, 783.99, 1046.5]
     notes.forEach((freq, idx) => {
-      const start = now + idx * 0.085
+      const start = now + idx * 0.08
       const osc = ctx.createOscillator()
-      osc.type = idx % 2 === 0 ? 'triangle' : 'sine'
+      osc.type = 'sine'
       osc.frequency.setValueAtTime(freq, start)
 
       const gain = ctx.createGain()
       gain.gain.setValueAtTime(0.001, start)
-      gain.gain.linearRampToValueAtTime(0.11, start + 0.03)
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 1.8)
+      gain.gain.linearRampToValueAtTime(0.09, start + 0.025)
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 1.2)
 
       osc.connect(gain)
       gain.connect(this.sfxGain)
       osc.start(start)
-      osc.stop(start + 1.85)
+      osc.stop(start + 1.25)
     })
-  }
-
-  startBackgroundMusic() {
-    if (this.isMusicPlaying) return
-    const ctx = this.ensureContext()
-    if (!ctx) return
-    this.isMusicPlaying = true
-
-    // Warm classy lounge progression (Cmaj9 -> Am9 -> Fmaj9 -> G13sus)
-    const chords = [
-      [130.81, 196.0, 246.94, 293.66, 329.63],
-      [110.0, 164.81, 196.0, 246.94, 261.63],
-      [87.31, 174.61, 220.0, 261.63, 329.63],
-      [98.0, 196.0, 246.94, 293.66, 349.23],
-    ]
-
-    const triggerChord = () => {
-      if (!this.isMusicPlaying || !this.ctx) return
-      const now = this.ctx.currentTime
-      const chord = chords[this.chordIndex % chords.length]
-      this.chordIndex++
-
-      chord.forEach((freq, idx) => {
-        const osc = this.ctx.createOscillator()
-        osc.type = idx === 0 ? 'sine' : 'triangle'
-        osc.frequency.setValueAtTime(freq, now)
-
-        const filter = this.ctx.createBiquadFilter()
-        filter.type = 'lowpass'
-        filter.frequency.setValueAtTime(idx === 0 ? 280 : 680, now)
-
-        const gain = this.ctx.createGain()
-        const peak = idx === 0 ? 0.16 : 0.055
-        gain.gain.setValueAtTime(0.001, now)
-        gain.gain.linearRampToValueAtTime(peak, now + 0.9)
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 4.3)
-
-        osc.connect(filter)
-        filter.connect(gain)
-        gain.connect(this.musicGain)
-        osc.start(now)
-        osc.stop(now + 4.4)
-      })
-
-      // Delicate bell shimmer note
-      const shimmerFreq = chord[2 + (this.chordIndex % 3)] * 2
-      const bell = this.ctx.createOscillator()
-      bell.type = 'sine'
-      bell.frequency.setValueAtTime(shimmerFreq, now + 1.1)
-      const bg = this.ctx.createGain()
-      bg.gain.setValueAtTime(0.001, now + 1.1)
-      bg.gain.linearRampToValueAtTime(0.032, now + 1.14)
-      bg.gain.exponentialRampToValueAtTime(0.001, now + 3.2)
-      bell.connect(bg)
-      bg.connect(this.musicGain)
-      bell.start(now + 1.1)
-      bell.stop(now + 3.25)
-    }
-
-    triggerChord()
-    this.musicTimer = window.setInterval(triggerChord, 4000)
-  }
-
-  stopBackgroundMusic() {
-    this.isMusicPlaying = false
-    if (this.musicTimer) {
-      window.clearInterval(this.musicTimer)
-      this.musicTimer = null
-    }
   }
 
   dispose() {

@@ -1,6 +1,6 @@
 import React, { Component, useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Sparkles, Volume2, VolumeX, ArrowRight } from 'lucide-react'
+import { Sparkles, Volume2, VolumeX } from 'lucide-react'
 import CelebrationScene from './scene/CelebrationScene'
 import WebGLFallback from './scene/WebGLFallback'
 import { isWebGLAvailable } from './scene/balloonGeometry'
@@ -23,7 +23,7 @@ class CanvasErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
-      return this.props.fallback
+      return null
     }
     return this.props.children
   }
@@ -35,9 +35,11 @@ export default function CelebrationIntro({
   onToggleSound,
   onOpenInvitation,
 }) {
-  const [stage, setStage] = useState('intro') // 'intro' -> 'celebrating' -> 'reveal'
+  // Streamlined 2-step flow: 'intro' -> 'celebrating' -> auto-open invitation!
+  const [stage, setStage] = useState('intro')
   const [bursts, setBursts] = useState([])
   const [webglOk, setWebglOk] = useState(() => isWebGLAvailable())
+  const [webglReady, setWebglReady] = useState(false)
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   )
@@ -48,7 +50,7 @@ export default function CelebrationIntro({
   )
 
   const userExplicitlyMutedRef = useRef(false)
-  const revealTimerRef = useRef(null)
+  const transitionTimerRef = useRef(null)
   const burstIdRef = useRef(1)
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export default function CelebrationIntro({
     return () => {
       window.removeEventListener('resize', onResize)
       mq.removeEventListener?.('change', onMqChange)
-      if (revealTimerRef.current) window.clearTimeout(revealTimerRef.current)
+      if (transitionTimerRef.current) window.clearTimeout(transitionTimerRef.current)
       document.body.style.cursor = 'auto'
     }
   }, [])
@@ -91,29 +93,21 @@ export default function CelebrationIntro({
 
       if (stage === 'intro') {
         setStage('celebrating')
-        const delay = reducedMotion ? 1100 : 3400
-        revealTimerRef.current = window.setTimeout(() => {
-          setStage('reveal')
+        const delay = reducedMotion ? 900 : 2800
+        transitionTimerRef.current = window.setTimeout(() => {
           if (!userExplicitlyMutedRef.current) soundEngine.playRevealChime()
+          onOpenInvitation()
         }, delay)
       }
     },
-    [stage, activateAudioOnGesture, pushBurst, reducedMotion]
+    [stage, activateAudioOnGesture, pushBurst, reducedMotion, onOpenInvitation]
   )
 
   const handleBalloonClick = useCallback(
     (pos, color) => {
-      activateAudioOnGesture()
-      if (!userExplicitlyMutedRef.current) {
-        soundEngine.playBalloonPop(0.9 + Math.random() * 0.3)
-      }
-      if (stage === 'intro') {
-        triggerCelebration(pos, color)
-      } else {
-        pushBurst(pos, color, 75)
-      }
+      triggerCelebration(pos, color)
     },
-    [stage, activateAudioOnGesture, triggerCelebration, pushBurst]
+    [triggerCelebration]
   )
 
   const handleLaunchSound = useCallback(() => {
@@ -127,7 +121,8 @@ export default function CelebrationIntro({
     [soundEnabled]
   )
 
-  const handleSoundButton = () => {
+  const handleSoundButton = (e) => {
+    e.stopPropagation()
     const next = !soundEnabled
     userExplicitlyMutedRef.current = !next
     onToggleSound(next)
@@ -139,16 +134,22 @@ export default function CelebrationIntro({
   }
 
   return (
-    <section className="mn-celebration-root" aria-label="Birthday Celebration Surprise">
-      {/* Bright Generated Gala Backdrop */}
+    <section
+      className="mn-celebration-root"
+      aria-label="Birthday Celebration Front Page"
+      onClick={() => {
+        if (stage === 'intro') triggerCelebration([0, 0.8, 0], '#C9A227')
+      }}
+    >
+      {/* Bright Generated Gala Background */}
       <img src={birthdayBg} alt="" className="mn-celebration-bg-img" aria-hidden="true" />
 
-      {/* Mobile-safe 3D Balloons, Halos, Fireworks & Confetti */}
-      {webglOk ? (
-        <CanvasErrorBoundary
-          onError={() => setWebglOk(false)}
-          fallback={<WebGLFallback stage={stage} />}
-        >
+      {/* Always-visible glossy CSS balloons until WebGL confirms its first frame (instant mobile display!) */}
+      <WebGLFallback stage={stage} hidden={webglOk && webglReady} />
+
+      {/* Real-time 3D Balloons, Halos, Fireworks & Confetti */}
+      {webglOk && (
+        <CanvasErrorBoundary onError={() => setWebglOk(false)}>
           <CelebrationScene
             stage={stage}
             bursts={bursts}
@@ -157,11 +158,13 @@ export default function CelebrationIntro({
             reducedMotion={reducedMotion}
             onLaunchSound={handleLaunchSound}
             onExplodeSound={handleExplodeSound}
-            onContextLost={() => setWebglOk(false)}
+            onContextLost={() => {
+              setWebglOk(false)
+              setWebglReady(false)
+            }}
+            onFirstFrame={() => setWebglReady(true)}
           />
         </CanvasErrorBoundary>
-      ) : (
-        <WebGLFallback stage={stage} />
       )}
 
       {/* Minimal Top Bar */}
@@ -182,17 +185,17 @@ export default function CelebrationIntro({
         </button>
       </header>
 
-      {/* Open Lower Overlay — leaves the 3D balloon animation completely unobstructed */}
+      {/* Open Lower Overlay — NO second message, NO card blocking the balloons */}
       <div className="mn-intro-overlay">
         <AnimatePresence mode="wait">
           {stage === 'intro' && (
             <motion.div
               key="intro-bottom"
               className="mn-bottom-action-dock"
-              initial={{ opacity: 0, y: 22 }}
+              initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 26 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.6 }}
             >
               <span className="mn-script-kicker">You&apos;re Cordially Invited</span>
               <h1 className="mn-clean-hero-title">
@@ -202,7 +205,10 @@ export default function CelebrationIntro({
               <motion.button
                 type="button"
                 className="mn-cta-primary"
-                onClick={() => triggerCelebration([0, 0.8, 0], '#1D4ED8')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  triggerCelebration([0, 0.8, 0], '#1D4ED8')
+                }}
                 whileHover={{ scale: 1.045, y: -2 }}
                 whileTap={{ scale: 0.97 }}
               >
@@ -211,59 +217,7 @@ export default function CelebrationIntro({
                 <span>LET&apos;S CELEBRATE!</span>
               </motion.button>
 
-              <p className="mn-clean-tap-hint">Tap the balloons to start the celebration &amp; music</p>
-            </motion.div>
-          )}
-
-          {stage === 'celebrating' && (
-            <motion.div
-              key="celebrating-hud"
-              className="mn-celebrating-hud"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, y: 12 }}
-              transition={{ duration: 0.45 }}
-            >
-              <span className="mn-celebrating-tag">Happy Birthday!</span>
-            </motion.div>
-          )}
-
-          {stage === 'reveal' && (
-            <motion.div
-              key="reveal-open"
-              className="mn-reveal-open"
-              initial={{ opacity: 0, y: 28, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -18 }}
-              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <span className="mn-script-kicker">Let&apos;s Celebrate Together</span>
-              <h1 className="mn-reveal-title">
-                HAPPY <span className="mn-sapphire-gold-text">BIRTHDAY!</span>
-              </h1>
-
-              <motion.div
-                className="mn-reveal-below"
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25, duration: 0.65 }}
-              >
-                <p className="mn-reveal-invite-line">
-                  Join {eventData.celebrantName} for an unforgettable night
-                </p>
-
-                <motion.button
-                  type="button"
-                  className="mn-cta-primary"
-                  onClick={onOpenInvitation}
-                  whileHover={{ scale: 1.045, y: -2 }}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  <span className="mn-cta-shimmer" aria-hidden="true" />
-                  <span>OPEN INVITATION</span>
-                  <ArrowRight size={18} />
-                </motion.button>
-              </motion.div>
+              <p className="mn-clean-tap-hint">Tap the balloons to launch &amp; open the invitation</p>
             </motion.div>
           )}
         </AnimatePresence>

@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { EVENT_DATA } from './data/eventData'
-import CelebrationIntro from './themes/mens/CelebrationIntro'
+import BookIntro from './themes/mens/BookIntro'
 import MensInvitation from './themes/mens/MensInvitation'
 import { soundEngine } from './themes/mens/soundEngine'
 import './themes/mens/mensTheme.css'
 
 /**
- * Reusable Birthday Invitation entry point.
- * Keeps the Men's White & Royal Sapphire 3D theme cleanly isolated inside `src/themes/mens/`.
+ * Luxury Midnight Black, Metallic Gold, Silver, Navy Blue & White Birthday Invitation.
+ * Interactive 3D invitation book front page -> animated foil age reveal -> full invitation.
  */
 export default function App() {
-  const [view, setView] = useState('celebration') // 'celebration' | 'invitation'
-  const [celebrationKey, setCelebrationKey] = useState(1)
+  const [view, setView] = useState('book') // 'book' | 'invitation'
+  const [bookKey, setBookKey] = useState(1)
   const [soundEnabled, setSoundEnabled] = useState(false)
 
   useEffect(() => {
@@ -34,23 +34,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
 
-  const handleReplayCelebration = useCallback(() => {
-    setCelebrationKey((k) => k + 1)
-    setView('celebration')
+  const handleReplayBook = useCallback(() => {
+    setBookKey((k) => k + 1)
+    setView('book')
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
 
   return (
     <AnimatePresence mode="wait">
-      {view === 'celebration' ? (
+      {view === 'book' ? (
         <motion.main
-          key={`celebration-${celebrationKey}`}
+          key={`book-${bookKey}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.02 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, scale: 1.03 }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
         >
-          <CelebrationIntro
+          <BookIntro
             eventData={EVENT_DATA}
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
@@ -60,16 +60,16 @@ export default function App() {
       ) : (
         <motion.main
           key="invitation-view"
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
         >
           <MensInvitation
             eventData={EVENT_DATA}
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
-            onReplayCelebration={handleReplayCelebration}
+            onReplayCelebration={handleReplayBook}
           />
         </motion.main>
       )}

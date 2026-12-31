@@ -280,14 +280,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  line-height: 0.9;
+  line-height: 1.08;
   margin: 4px 0 12px;
 }
 
 .lx-age-num-big {
   font-family: var(--font-serif);
-  font-size: clamp(6.4rem, 22vw, 9.2rem);
+  font-size: clamp(6rem, 20vw, 8.8rem);
   font-weight: 700;
+  line-height: 1.05;
+  padding: 0.04em 0.06em;
   display: inline-block;
 }
 
@@ -417,18 +419,20 @@
   position: absolute;
   font-family: var(--font-serif);
   font-weight: 700;
-  line-height: 0.78;
+  line-height: 1;
+  padding: 0.06em 0.08em;
+  display: inline-block;
 }
 
 .lx-digit-top {
-  font-size: clamp(11.5rem, 42vw, 15.8rem);
-  top: -1%;
+  font-size: clamp(8.5rem, 34vw, 12.8rem);
+  top: 5%;
   left: 3%;
 }
 
 .lx-digit-bottom {
-  font-size: clamp(11rem, 40vw, 15.2rem);
-  bottom: 2%;
+  font-size: clamp(8.5rem, 34vw, 12.8rem);
+  bottom: 5%;
   right: 4%;
 }
 
